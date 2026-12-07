@@ -5,7 +5,6 @@
 // 单独运行：moon run src/main，服务器地址 / 凭据 / 测试数据可用环境变量覆盖：
 // WEBDAV_URL / WEBDAV_USER / WEBDAV_PASS / WEBDAV_TESTDATA。
 import {
-  "moonbitlang/async",
   "moonbitlang/async/fs",
   "moonbitlang/core/buffer",
   "moonbitlang/core/encoding/utf8",

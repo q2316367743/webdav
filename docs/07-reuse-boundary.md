@@ -143,7 +143,7 @@ Depth                      If                                 Lock - Token
 git log --oneline                      # 15 次提交，无共同祖先
 grep -rn "liu-fang38" src moon.mod     # 零命中（源码与依赖清单）
 python3 tools/similarity_check.py      # 重合度四指标（本文第 1.3 节）
-bash src/main/run_tests.sh             # 164 用例 + 真实服务器全流程
+bash src/main/run_tests.sh             # 167 用例 + 真实服务器全流程
 ```
 
 文档索引见 `docs/README.md`；RFC 4918 逐章节范围与案例见 `docs/08-rfc4918-scope.md`。

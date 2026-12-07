@@ -79,7 +79,7 @@ RFC 7233 区间下载与断点续传，解决「`download_to_path` 失败后只�
 | 缺口 | 现象 | 做法 |
 |------|------|---------|
 | 207 的 propstat 状态被丢弃 | 属性不存在（404）与值为空无法区分，`get_properties` 把失败当空串 | `ParsedProp.status` + 逐段 propstat 状态归属；`find_prop` 只认 2xx（`src/xmlutil/multistatus.mbt`） |
-| 部分失败不可见 | DELETE/MOVE/COPY 返回 207 且部分条目失败时，客户端当成功 | 允许 207 + `failures_from_multistatus` → `WebdavError::Partial(operation, failures)`（`src/client/status.mbt`） |
+| 部分失败不可见 | DELETE/MOVE/COPY 返回 207 且部分条目失败时，客户端当成功；PROPPATCH 的 403 落在 propstat 级，同样被当成功 | 允许 207 + `failures_from_multistatus` → `WebdavError::Partial(operation, failures)`；PROPPATCH 由 `check_proppatch_result` 检查 response / propstat 两级状态，损坏 XML 抛 `Xml`（`src/client/status.mbt`） |
 | href 不是路径 | 服务器回绝对 URL 或带 query 的 href，`list` 显示名错、自身排除失效 | `@types.href_to_path`：剥 scheme/authority、丢 query/fragment、percent 解码、去尾斜杠 |
 | `exists` 依赖 HEAD | 服务器禁用 HEAD（405/501）时探测直接失败 | HEAD 405/501 → PROPFIND `Depth:0` 回退（`src/client/probe_ops.mbt`） |
 | 无法探测服务器能力 | 不知道是否支持 LOCK、允许哪些方法 | 新增 `options(path?, signal?) -> ServerCapabilities`（`dav_class` / `allow` / `server`，含 `supports` / `has_lock`） |

@@ -22,6 +22,7 @@ async fn main {
     username: Some("user"),
     password: Some("pass"),
     timeout_ms: None,
+    retry_on_423: None,
   })
   // 递归建目录（mkdir -p 语义：逐级 MKCOL，父级 / 本级已存在都跳过）
   client.mkdir_all(path="/demo/相册/2024")
@@ -54,7 +55,8 @@ async fn main {
   // 流式下载 · 分块回调（内存消费）
   client.download_file(
     path="/demo/hello.txt",
-    on_chunk=fn(chunk) { /* 逐块处理，如拼 Buffer / 算哈希 */ },
+    // 逐块处理，如拼 Buffer / 算哈希
+    on_chunk=fn(chunk) { ignore(chunk) },
     on_progress=fn(p) { println("下载 \{p.loaded} 字节") },
   )
   // 流式下载 · 直接写本地文件（写盘是 async，客户端内部完成）
@@ -67,8 +69,12 @@ async fn main {
     etag=put.etag.unwrap_or(""),
   )
   // 区间下载：只取前 8 字节（服务端支持时回 206）
-  let head = client.get_file(path="/demo/hello.txt",
-    range=@webdav.ByteRange::from(end=7))
+  ignore(
+    client.get_file(
+      path="/demo/hello.txt",
+      range=@webdav.ByteRange::from(end=7),
+    ),
+  )
 }
 ```
 
@@ -81,7 +87,7 @@ async fn main {
 | 断点续传 | `download_to_path_resume`：以本地残留为起点发 `Range: bytes=N-`，206 追加 / 200 回退重写 / 416 且已下完视为成功；`etag?` 发 `If-Range` 防服务端文件已变，进度为绝对值，成功返回 = 文件完整 |
 | 目录 | `mkdir`（单级）、`mkdir_all`（逐级 `mkdir -p`，已存在跳过）、`list`（可指定 `Depth`）、`list_recursive`（整树）、`stat`（属性）、`exists`（HEAD，不支持时自动回退 PROPFIND） |
 | 移动 / 复制 | `move_path`、`copy_path`（覆盖语义 + `Depth`） |
-| 自定义属性 | `set_properties` / `get_properties` / `get_properties_with_status`（PROPPATCH / 按名 PROPFIND，保留 404 状态） |
+| 自定义属性 | `set_properties`（PROPPATCH，207 的 response / propstat 非 2xx → `Partial`）、`get_properties` / `get_properties_with_status`（按名 PROPFIND，保留 404 状态） |
 | 能力探测 | `options`（`DAV` / `Allow` / `Server` → `ServerCapabilities`） |
 | 锁 | `lock`（独占 / 共享写锁）、`refresh_lock`（续期）、`unlock`、`get_locks`（`lockdiscovery` 锁发现）、`cleanup_lock_null`（lock-null 空资源收尾）；令牌传给 `Conditions::new(lock_token=…)` 后写操作自动带 `If: (<令牌>)`，`if_lists` 支持多令牌 / `Not` / `[etag]` / 带标签列表 |
 | 协议控制 | 所有方法的 `conditions?`（`If-Match` / `If-None-Match` / `lock_token` / `if_lists`）与 `signal?`（`AbortController` 取消）；`WebdavConfig::retry_on_423` 可选开启「423 自动补令牌重试一次」 |

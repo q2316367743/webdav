@@ -45,7 +45,7 @@ async test "门面完整操作流：建目录 → 上传 → 列目录 → 下�
     .set("DAV", "1, 2")
     .set("Allow", "OPTIONS, GET, HEAD, PUT, PROPFIND"),
     set_cookies: [],
-    body: @transport.ResponseBody::from_bytes(Bytes::new(0)),
+    body: @transport.ResponseBody::from_bytes(Bytes::make(0, b'\x00')),
   }
   let mock = @transport.MockTransport::from_responses([
     mock_response(201, "text/plain", ""), // MKCOL /demo

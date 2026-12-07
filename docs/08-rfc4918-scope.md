@@ -22,7 +22,7 @@
 | §8.3 URL 处理 | percent 编解码、`href` 归一（剥 scheme/authority、丢 query/fragment、去尾斜杠） | `src/types/urlcodec.mbt` | `urlcodec_wbtest.mbt`、`dir_ops_test.mbt`（绝对 href） |
 | §8.6 ETag | `If-Match` / `If-None-Match`；`If-Range` 用于续传防篡改 | `Conditions`、`download_to_path_resume(etag?)` | `client_test.mbt`、`download_range_test.mbt` |
 | §9.1 PROPFIND | `Depth: 0/1/infinity`；`allprop` 与按名请求；`propstat` 逐段状态归属（404 与空值可区分） | `list` / `list_recursive` / `stat` / `get_properties(_with_status)` | `dir_ops_test.mbt`、`xmlutil_wbtest.mbt` |
-| §9.2 PROPPATCH | `<D:set>` 设置自定义属性（原子 set，不含 remove） | `set_properties` | `client_test.mbt` + 演示「PROPPATCH color=」 |
+| §9.2 PROPPATCH | `<D:set>` 设置自定义属性（原子 set，不含 remove）；207 的 response / propstat 非 2xx → `Partial`，坏 XML → `Xml` | `set_properties` | `dir_ops_test.mbt` + 演示「PROPPATCH color=」 |
 | §9.3 MKCOL | 单级 `mkdir`；递归 `mkdir_all`（405 跳过 / 409 复核） | `mkdir` / `mkdir_all` | `mkdir_all_test.mbt` + 演示「MKCOL-ALL 幂等」 |
 | §9.6 DELETE | 含 207 部分失败识别 | `delete` | `transfer_ops_test.mbt`（207 → `Partial`） |
 | §9.7 PUT | 三形态上传、定长或 chunked、条件头、`PutResult`（ETag / Last-Modified / Location） | `put_file` / `put_file_stream` / `put_file_from_path` | `file_ops_test.mbt` + 演示 100 KiB 往返 |
@@ -37,7 +37,7 @@
 | §10.5 Lock-Token 头 | 发送与解析（含响应头缺尖括号的容错） | `unlock`、`normalize_lock_token` | `lock_ops_test.mbt`、`types/lock_wbtest.mbt` |
 | §10.6 Overwrite 头 | `T` / `F` | `copy_path(overwrite?)` / `move_path(overwrite?)` | `dir_ops_test.mbt` |
 | §10.7 Timeout 头 | 请求侧发送与响应侧解析（`Second-600` 等） | `lock(timeout?)` / `refresh_lock(timeout?)` | `lock_ops_test.mbt`、`lockinfo_wbtest.mbt` |
-| §11.1 207 Multi-Status | 解析 `response` / `href` / `propstat` / `status` / `responsedescription`；响应级非 2xx 条目汇总为 `WebdavError::Partial`，不再当成功 | `src/xmlutil/multistatus.mbt`、`status.mbt` | `transfer_ops_test.mbt`、`xmlutil_wbtest.mbt` |
+| §11.1 207 Multi-Status | 解析 `response` / `href` / `propstat` / `status` / `responsedescription`；响应级非 2xx 条目汇总为 `WebdavError::Partial`，不再当成功；PROPPATCH 连 propstat 级失败一起汇总；`stat` 对资源级 404 等非 2xx 抛对应 `Api` | `src/xmlutil/multistatus.mbt`、`status.mbt` | `transfer_ops_test.mbt`、`dir_ops_test.mbt`、`xmlutil_wbtest.mbt` |
 | §15 DAV 属性 | `getcontentlength` / `getlastmodified` / `getetag` / `resourcetype` / `getcontenttype` / `creationdate` 等装配进 `FileInfo`；`lockdiscovery` 结构化解析 | `src/xmlutil/resource.mbt` | `xmlutil_wbtest.mbt` |
 
 此外实现 RFC 7233（`Range` / `Content-Range` / `If-Range` / 206 / 416）用于区间下载与
@@ -128,7 +128,7 @@ Python 兜底服务端，含内存锁表与 `If` 解析子集）覆盖，命令�
 ### 5.2 单点复现（不依赖外部服务端）
 
 ```bash
-moon test                       # 164 个用例：MockTransport 注入，断言请求形状与错误分支
+moon test                       # 167 个用例：MockTransport 注入，断言请求形状与错误分支
 moon test --target native -v    # 逐用例名
 ```
 
@@ -138,6 +138,7 @@ moon test --target native -v    # 逐用例名
   （锁与 `If` 分支）。**未做** Apache mod_dav、IIS、Nextcloud/SabreDAV 的实测，
   故不声称「全部 WebDAV 服务端兼容」。
 - 锁发现依赖服务端实现 `lockdiscovery`；hacdias 只回空元素（已在演示中体现）。
-- PROPPATCH 死属性是否持久化由服务端决定：hacdias 与 `rclone serve webdav`
+- PROPPATCH 死属性是否可写 / 持久化由服务端决定：hacdias v5 对死属性写入
+  直接回 403（演示按「能力不支持」软跳过并如实记录）；`rclone serve webdav`
   不持久化（读回 404），Python 兜底服务端存内存可读回。
 - 进度与区间端点受 `Int32` 约束，单次请求一个区间。

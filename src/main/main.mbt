@@ -68,15 +68,35 @@ async fn main {
       None => ""
     }
     println("✓ PUT /demo/hello.txt（HTTP \{put.status}\{etag_text}）")
-    // 3. 属性：stat 与自定义属性（部分服务端不持久化死属性，读回为空不算失败）
+    // 3. 属性：stat 与自定义属性。部分服务端（如 hacdias）直接拒绝
+    //    PROPPATCH 死属性写入，按预期软跳过并如实记录，不算失败。
     let info = client.stat(path="/demo/hello.txt")
     let size = info.content_length.unwrap_or(-1)
     check(size == payload.length(), "STAT 大小一致（\{size} 字节）")
-    client.set_properties(path="/demo/hello.txt", props=[("color", "red")])
-    let props = client.get_properties(path="/demo/hello.txt", names=["color"])
-    println(
-      "✓ PROPPATCH color=\{props.get("color").unwrap_or("(服务端未存储)")}",
-    )
+    let prop_set : Result[Unit, @webdav.WebdavError] = try {
+      client.set_properties(path="/demo/hello.txt", props=[("color", "red")])
+      Ok(())
+    } catch {
+      error => Err(error)
+    }
+    match prop_set {
+      Ok(_) => {
+        let props = client.get_properties(path="/demo/hello.txt", names=[
+          "color",
+        ])
+        println(
+          "✓ PROPPATCH color=\{props.get("color").unwrap_or("(服务端未存储)")}",
+        )
+      }
+      Err(error) =>
+        if proppatch_unsupported(error) {
+          println(
+            "（服务端拒绝 PROPPATCH 死属性写入，按预期软跳过）",
+          )
+        } else {
+          raise error
+        }
+    }
     // 4. 列目录
     let items = client.list(path="/demo")
     println("✓ LIST /demo（\{items.length()} 项）")
@@ -88,7 +108,7 @@ async fn main {
     let sink = @buffer.Buffer::Buffer()
     client.download_file(
       path="/demo/hello.txt",
-      on_chunk=fn(chunk) { sink.write_bytes(chunk) },
+      on_chunk=fn(chunk) { sink.write_bytesview(chunk[:]) },
       chunk_size=16, // 演示用小分块，真实场景可用默认 64 KiB
       on_progress=progress_printer("下载"),
     )
@@ -217,5 +237,27 @@ async fn main {
     }
   } catch {
     error => println("✗ 演示中断: \{error}")
+  }
+}
+
+///|
+/// PROPPATCH 被服务端拒绝（403 只读 / 405 / 501 未实现）视为「能力不支持」，
+/// 演示按预期软跳过；其他错误继续向上抛，避免掩盖真实故障。
+fn proppatch_unsupported(error : @webdav.WebdavError) -> Bool {
+  fn is_unsupported(status : Int32) -> Bool {
+    status == 403 || status == 405 || status == 501
+  }
+  match error.detail() {
+    Api(status~, operation="PROPPATCH", message=_) => is_unsupported(status)
+    Partial(operation="PROPPATCH", failures~) => {
+      let mut all_unsupported = failures.length() > 0
+      for failure in failures {
+        if !is_unsupported(failure.status) {
+          all_unsupported = false
+        }
+      }
+      all_unsupported
+    }
+    _ => false
   }
 }

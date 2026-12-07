@@ -96,7 +96,8 @@ pub async fn WebdavClient::list_recursive(
 
 ///|
 /// 获取单个资源的属性（PROPFIND `Depth:0` allprop）。
-/// 资源不存在时服务端返回 404（抛 `Api` 错误）。
+/// 资源不存在时服务端通常返回顶层 404；若服务端改在 207 的
+/// `response` 级给出非 2xx 状态（如 404），同样按该状态抛 `Api`。
 pub async fn WebdavClient::stat(
   self : WebdavClient,
   path~ : String,
@@ -116,7 +117,17 @@ pub async fn WebdavClient::stat(
       message="响应中没有资源条目",
     )
   }
-  resources[0].to_file_info()
+  let resource = resources[0]
+  match resource.status {
+    Some(status) if status < 200 || status >= 300 =>
+      raise @types.WebdavError::api(
+        status~,
+        operation="PROPFIND",
+        message="资源 \{resource.href}：\{status_message(status)}",
+      )
+    _ => ()
+  }
+  resource.to_file_info()
 }
 
 ///|
@@ -125,6 +136,9 @@ pub async fn WebdavClient::stat(
 /// - `props`：(属性名, 值) 列表；
 /// - `ns_uri`：属性命名空间，默认 `DEFAULT_PROP_NS`；
 ///   属性名需为合法 XML 名（非法时抛 `Api` 400）。
+///
+/// 服务端以 207 逐属性报告结果：任一 `propstat` 或 `response` 级状态
+/// 非 2xx（如只读属性 403）抛 `Partial`，响应体无法解析抛 `Xml`。
 pub async fn WebdavClient::set_properties(
   self : WebdavClient,
   path~ : String,
@@ -139,18 +153,17 @@ pub async fn WebdavClient::set_properties(
   ) catch {
     error => raise invalid_request_body(error, operation="PROPPATCH")
   }
-  ignore(
-    self.send(
-      operation="PROPPATCH",
-      http_method=@config.Method::Other("PROPPATCH"),
-      path~,
-      headers=[("Content-Type", "application/xml; charset=utf-8")],
-      body~,
-      conditions?,
-      signal?,
-      ok=[207],
-    ),
+  let response = self.send(
+    operation="PROPPATCH",
+    http_method=@config.Method::Other("PROPPATCH"),
+    path~,
+    headers=[("Content-Type", "application/xml; charset=utf-8")],
+    body~,
+    conditions?,
+    signal?,
+    ok=[207],
   )
+  check_proppatch_result(response, operation="PROPPATCH")
 }
 
 ///|

@@ -143,11 +143,11 @@ match error.detail() {
 | `exists` | `path~` → Bool | HEAD；405/501 自动回退 PROPFIND `Depth:0` |
 | `list` | `path~, depth? : Depth` → `Array[FileInfo]` | 默认 `Depth::One`，不含自身 |
 | `list_recursive` | `path~` → `Array[FileInfo]` | `Depth:infinity` 整树 |
-| `stat` | `path~` → `FileInfo` | `Depth:0` |
+| `stat` | `path~` → `FileInfo` | `Depth:0`；顶层 404 或 207 内资源级非 2xx 均抛对应 `Api(status)` |
 | `options` | `path?` → `ServerCapabilities` | 能力探测（`DAV` / `Allow` / `Server`） |
 | `move_path` | `src~, dst~, overwrite?（默认 true）, depth? : Depth` | MOVE（207 部分失败 → `Partial`） |
 | `copy_path` | 同 `move_path` | COPY（同上） |
-| `set_properties` | `path~, props~ : Array[(String, String)], ns_uri?` | PROPPATCH set |
+| `set_properties` | `path~, props~ : Array[(String, String)], ns_uri?` | PROPPATCH set；207 的 response / propstat 级非 2xx → `Partial`，响应体损坏 → `Xml` |
 | `get_properties` | `path~, names~, ns_uri?` → `Map[String, String]` | 按名 PROPFIND，只收 2xx 属性 |
 | `get_properties_with_status` | 同上 → `Array[PropResult]` | 保留 404 属性的状态 |
 | `lock` | `path~, owner?, timeout?, depth? : Depth, scope? : LockScope` → `LockResult` | LOCK 写锁（`scope` 省略 = 独占）；`timeout` 是 `Timeout` 头原文，`Depth::One` 本地 `Api(400)`，201 → `created` |
@@ -341,6 +341,14 @@ controller.abort(reason="用户中断")
 DELETE / MOVE / COPY 在服务端返回 207 且部分条目失败（非 2xx）时抛
 `WebdavError::Partial(operation, failures)`；全部成功则正常返回。
 `failures` 里每项含服务端 href、状态码与中文注解。
+
+PROPPATCH 同样校验 207：`response` 级与 `propstat` 级的非 2xx 都是失败
+（典型为只读属性的 403、依赖失败的 424），汇总为 `Partial`，
+`message` 带出属性名；响应体不是合法 XML 时抛 `Xml`。
+
+`stat` 遇到 207 内 `response` 级非 2xx（如服务端对不存在的资源返回
+207 + 404）时，按该状态码抛 `Api(status, "PROPFIND", …)`，不会返回一个
+属性为空的 `FileInfo`。
 
 ### HEAD 回退
 

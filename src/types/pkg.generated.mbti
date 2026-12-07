@@ -167,13 +167,14 @@ pub(all) struct ServerCapabilities {
 pub fn ServerCapabilities::has_lock(Self) -> Bool
 pub fn ServerCapabilities::supports(Self, String) -> Bool
 
+#derive(Default)
 pub(all) struct WebdavConfig {
   base_url : String
   username : String?
   password : String?
   timeout_ms : Int32?
   retry_on_423 : Bool?
-} derive(Default)
+}
 pub fn WebdavConfig::default() -> Self
 
 pub(all) enum WebdavErrorDetail {

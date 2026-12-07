@@ -85,6 +85,45 @@ fn failures_from_multistatus(
 }
 
 ///|
+/// 校验 PROPPATCH 的 207 结果：`response` 级与 `propstat` 级的非 2xx
+/// 都是失败（如只读属性的 403、依赖失败的 424），汇总进 `Partial`；
+/// 响应体不是合法 XML 时抛 `Xml`，不把无法解析的响应当成功。
+fn check_proppatch_result(
+  response : @moonhttp.Response,
+  operation~ : String,
+) -> Unit raise @types.WebdavError {
+  let resources = @xmlutil.parse_multistatus(response.text()) catch {
+    error => raise @types.WebdavError::xml(error)
+  }
+  let failures : Array[@types.ResourceFailure] = []
+  for resource in resources {
+    match resource.status {
+      Some(status) =>
+        if status < 200 || status >= 300 {
+          failures.push({
+            href: resource.href,
+            status,
+            message: status_message(status),
+          })
+        }
+      None => ()
+    }
+    for prop in resource.props {
+      if prop.status < 200 || prop.status >= 300 {
+        failures.push({
+          href: resource.href,
+          status: prop.status,
+          message: "属性 \{prop.name}：\{status_message(prop.status)}",
+        })
+      }
+    }
+  }
+  if failures.length() > 0 {
+    raise @types.WebdavError::partial(operation~, failures~)
+  }
+}
+
+///|
 /// 允许 207 的状态校验：先按 ok 集合放行，若响应是 207，则从响应体里
 /// 找失败条目——有失败抛 `Partial`，全是 2xx 视为整体成功。
 fn check_status_allow_partial(

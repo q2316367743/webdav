@@ -93,6 +93,64 @@ async test "set_properties 发出 PROPPATCH 与属性请求体" {
 }
 
 ///|
+async test "set_properties propstat 403 抛 Partial" {
+  let xml =
+    #|<?xml version="1.0" encoding="utf-8"?>
+    #|<D:multistatus xmlns:D="DAV:" xmlns:X="urn:q2316367743:webdav:prop">
+    #| <D:response>
+    #|  <D:href>/dav/a.txt</D:href>
+    #|  <D:propstat>
+    #|   <D:prop><X:color>red</X:color></D:prop>
+    #|   <D:status>HTTP/1.1 403 Forbidden</D:status>
+    #|  </D:propstat>
+    #| </D:response>
+    #|</D:multistatus>
+  let (client, _) = dav_client(multistatus_response(xml))
+  let error = capture_error(() => {
+    client.set_properties(path="/a.txt", props=[("color", "red")])
+  }).unwrap()
+  match error.detail() {
+    Partial(operation~, failures~) => {
+      assert_eq(operation, "PROPPATCH")
+      assert_eq(failures.length(), 1)
+      assert_eq(failures[0].href, "/dav/a.txt")
+      assert_eq(failures[0].status, 403)
+    }
+    _ => assert_true(false, msg="应抛 Partial")
+  }
+}
+
+///|
+async test "set_properties 损坏的 207 响应体抛 Xml" {
+  let (client, _) = dav_client(
+    multistatus_response(
+      "<?xml version=\"1.0\"?><D:multistatus xmlns:D=\"DAV:\"><D:response>",
+    ),
+  )
+  let error = capture_error(() => {
+    client.set_properties(path="/a.txt", props=[("color", "red")])
+  }).unwrap()
+  assert_true(error.detail() is Xml(_))
+}
+
+///|
+async test "stat 资源级 404 抛 Api(404)" {
+  let xml =
+    #|<?xml version="1.0" encoding="utf-8"?>
+    #|<D:multistatus xmlns:D="DAV:">
+    #| <D:response>
+    #|  <D:href>/dav/missing.txt</D:href>
+    #|  <D:status>HTTP/1.1 404 Not Found</D:status>
+    #| </D:response>
+    #|</D:multistatus>
+  let (client, _) = dav_client(multistatus_response(xml))
+  let error = capture_error(() => ignore(client.stat(path="/missing.txt"))).unwrap()
+  assert_true(
+    error.detail() is Api(status=404, operation="PROPFIND", message=_),
+  )
+}
+
+///|
 async test "set_properties 非法属性名抛 Api(400)" {
   let (client, _) = dav_client(dav_response(207, "application/xml", ""))
   let error = capture_error(() => {

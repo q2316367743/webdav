@@ -98,6 +98,11 @@ moonhttp 默认非 2xx 抛 `HttpError`，但 WebDAV 中 404（exists）/ 207（P
 207 是「可能部分失败」的信号：`check_status_allow_partial` 解析 multi-status，
 `failures_from_multistatus` 收集 response 级 status 非 2xx 的条目，非空则抛
 `WebdavError::Partial(operation, failures)`——**不再把部分失败当成功**。
+PROPPATCH 的失败常落在 `propstat` 级（如只读属性的 403），由
+`check_proppatch_result` 同时检查 response 级与 propstat 级状态并汇总为
+`Partial`；响应体不是合法 XML 时抛 `Xml`，不会静默当成功。`stat` 则检查
+`ParsedResource.status`：服务端在 207 里给出资源级 404 等非 2xx 时，按该
+状态码抛 `Api`，而不是把失败条目当普通资源返回。
 
 ### 3. 上传三形态（moonhttp 0.5 流式请求体）
 
@@ -249,7 +254,7 @@ PROPFIND `Depth:0` allprop 再判定（404 → false，其余重抛）。这样�
   坑：`MockTransport` 记录 `RequestBody::Stream` 引用但**不消费**，
   `MemoryReader` / `PipeRead` 的生产者协程会永久阻塞并在收尾时报 dead lock，
   故 mock 用例统一用 `temp_reader`（临时文件 + `@fs.File`）造 pull 型流。
-- 当前规模：`moon test --target native` 164 个用例全绿。
+- 当前规模：`moon test --target native` 167 个用例全绿。
 - 一键测试：`bash src/main/run_tests.sh`——自动起 WebDAV 服务端（优先
   brew 的 `webdav`，回退 `src/main/testdata/verify_server.py`）、跑
   `moon test` 全套测试、连真实服务端跑 `moon run src/main` 全流程

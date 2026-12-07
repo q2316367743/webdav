@@ -11,13 +11,14 @@
 /// - `retry_on_423`：写请求被 423（资源被锁定）拒绝、且本客户端自己持有一把
 ///   覆盖该路径的锁时，是否用这把锁的令牌自动重试一次；`None` / `false`
 ///   时保持「不自动重试」的默认行为。
+#derive(Default)
 pub(all) struct WebdavConfig {
   base_url : String
   username : String?
   password : String?
   timeout_ms : Int32?
   retry_on_423 : Bool?
-} derive(Default)
+}
 
 ///|
 pub extend WebdavConfig with Default::{default}
@@ -75,7 +76,8 @@ pub(all) enum WebdavErrorDetail {
   Xml(@xml.XmlError)
   /// 服务端返回了该操作不期望的状态码，`message` 为中文人读描述
   Api(status~ : Int32, operation~ : String, message~ : String)
-  /// 207 Multi-Status 中有资源失败（COPY / MOVE / DELETE 的批量语义）
+  /// 207 Multi-Status 中有资源或属性失败（COPY / MOVE / DELETE 的批量
+  /// 语义，以及 PROPPATCH 的 propstat 级失败）
   Partial(operation~ : String, failures~ : Array[ResourceFailure])
   /// 请求被 `AbortSignal` 取消；`reason` 为调用方给出的取消原因
   Cancelled(String?)
@@ -122,8 +124,8 @@ pub fn WebdavError::api(
 }
 
 ///|
-/// 构造「部分失败」错误：批量操作（COPY / MOVE / DELETE）的 207 响应里
-/// 有资源没成功，`failures` 至少含一条。
+/// 构造「部分失败」错误：批量操作（COPY / MOVE / DELETE）或 PROPPATCH 的
+/// 207 响应里有资源 / 属性没成功，`failures` 至少含一条。
 pub fn WebdavError::partial(
   operation~ : String,
   failures~ : Array[ResourceFailure],

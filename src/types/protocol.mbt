@@ -158,7 +158,9 @@ pub(all) struct PropResult {
 }
 
 ///|
-/// 部分失败条目：207 Multi-Status 中非 2xx 的那个资源。
+/// 部分失败条目：207 Multi-Status 中非 2xx 的资源；
+/// PROPPATCH 的属性级失败也用它表示（`href` 是所属资源，
+/// `message` 带出属性名）。
 pub(all) struct ResourceFailure {
   /// 服务端返回的原始 href
   href : String
